@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gold Ticket Desk</title>
+<meta name="description" content="Panel zespołu brokerów Gold Ticket Desk — sprzedaż, marża i wyniki pracowników z ostatnich 30 dni (dane przykładowe).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600&display=swap">
+<style>
+  /* Układ: nagłówek z podsumowaniem → 4 kafelki → dwa wykresy obok siebie → tabela zespołu */
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --fg: #1d1c19; --muted: #6b675d; --line: #e4e0d5;
+    --gold: #b8901f; --c-cost: #5b6f8c; --c-margin: #c99a1e; --c-old: #b9b4a6;
+    --ok: #2f7d4f; --warn: #a86a12; --bad: #b3402e; --grid: #ece8de;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+    --radius: 10px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15140f; --panel: #1f1d17; --fg: #f1ede3; --muted: #a39d8d; --line: #34312a;
+      --gold: #e0b43c; --c-cost: #7f95b5; --c-margin: #e0b43c; --c-old: #57534a;
+      --ok: #5fbf84; --warn: #e0a548; --bad: #ec7a66; --grid: #2a2822;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #15140f; --panel: #1f1d17; --fg: #f1ede3; --muted: #a39d8d; --line: #34312a;
+    --gold: #e0b43c; --c-cost: #7f95b5; --c-margin: #e0b43c; --c-old: #57534a;
+    --ok: #5fbf84; --warn: #e0a548; --bad: #ec7a66; --grid: #2a2822;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--font-body); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding-block: 40px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px; }
+
+  .head { display: grid; gap: 10px; }
+  .eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; font-size: 12px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 25%, transparent); }
+  .sample { border: 1px dashed var(--line); border-radius: 999px; padding: 1px 9px; text-transform: none; letter-spacing: 0; }
+  h1 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(28px, 4vw, 40px); line-height: 1.1; text-wrap: balance; }
+  .lead { margin: 0; max-width: 62ch; color: var(--muted); font-size: 16px; }
+  .lead b { color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; min-width: 0; display: grid; gap: 6px; align-content: start; }
+  .label { margin: 0; font-size: 12px; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
+  .big { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 32px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .delta { margin: 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .up { color: var(--ok); font-weight: 600; }
+  .down { color: var(--bad); font-weight: 600; }
+
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; }
+  h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .sub { margin: 0; font-size: 13px; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+  .legend li { display: flex; align-items: center; gap: 6px; }
+  .sw { width: 10px; height: 10px; border-radius: 2px; }
+  .chart { position: relative; min-height: 260px; min-width: 0; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart text { font-family: var(--font-body); }
+  .chart .tick text { fill: var(--muted); font-size: 11px; }
+  .chart .tick line { stroke: var(--grid); }
+  .chart .domain { stroke: var(--line); }
+  .tip { position: absolute; top: 0; z-index: 2; pointer-events: none; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.12); border-radius: 8px; padding: 8px 12px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; display: grid; gap: 2px; }
+  .tip strong { font-weight: 600; }
+  .tip span { color: var(--muted); }
+
+  .tools { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+  .chips { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--muted); }
+  .chips b { color: var(--fg); font-weight: 600; }
+  select { font: inherit; color: var(--fg); background-color: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; }
+  select:focus-visible, .sort:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: color-mix(in srgb, var(--gold) 6%, transparent); }
+  th { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .num { text-align: right; }
+  .sort { all: unset; cursor: pointer; border-radius: 4px; }
+  .sort::after { content: ""; display: inline-block; width: 1.1em; }
+  th[aria-sort="descending"] .sort::after { content: " ↓"; }
+  th[aria-sort="ascending"] .sort::after { content: " ↑"; }
+  .id { display: block; font-size: 12px; color: var(--muted); }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .pill-warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+  .pill-info { color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+
+  .notes { font-size: 13px; color: var(--muted); }
+  .notes summary { cursor: pointer; }
+  .notes dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 10px 0 0; }
+  .notes dt { color: var(--fg); }
+  .notes dd { margin: 0; }
+  @media (max-width: 480px) { .notes dl { grid-template-columns: 1fr; } .big { font-size: 28px; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="head">
+    <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Gold Ticket Desk · panel zespołu <span class="sample">Dane przykładowe</span></p>
+    <h1>Zespół brokerów — ostatnie 30 dni</h1>
+    <p class="lead">W ostatnich 30 dniach zespół sprzedał <b id="l-tickets">—</b> biletów i wypracował <b id="l-margin">—</b> marży. Lider zespołu pod względem marży: <b id="l-leader">—</b>.</p>
+  </header>
+
+  <section class="kpis" aria-label="Wyniki zespołu">
+    <div class="card"><p class="label">Przychód · 30 dni</p><p class="big" id="k-revenue">—</p><p class="delta"><span id="d-revenue">—</span> vs poprzednie 30 dni</p></div>
+    <div class="card"><p class="label">Marża · 30 dni</p><p class="big" id="k-margin">—</p><p class="delta"><span id="d-margin">—</span> vs poprzednie 30 dni</p></div>
+    <div class="card"><p class="label">Sprzedane bilety · 30 dni</p><p class="big" id="k-tickets">—</p><p class="delta"><span id="d-tickets">—</span> vs poprzednie 30 dni</p></div>
+    <div class="card"><p class="label">Średni narzut · 30 dni</p><p class="big" id="k-markup">—</p><p class="delta"><span id="d-markup">—</span> vs poprzednie 30 dni</p></div>
+  </section>
+
+  <div class="row">
+    <section class="card" id="daily">
+      <h2>Sprzedaż dzień po dniu</h2>
+      <p class="sub">Przychód dzienny z podziałem na koszt zakupu biletów i marżę, ostatnie 60 dni.</p>
+      <ul class="legend">
+        <li><span class="sw" style="background: var(--c-cost)"></span>Koszt zakupu</li>
+        <li><span class="sw" style="background: var(--c-margin)"></span>Marża</li>
+        <li><span class="sw" style="background: var(--c-old)"></span>Poprzednie 30 dni</li>
+      </ul>
+      <div class="chart" id="dailyChart"></div>
+    </section>
+    <section class="card" id="by-broker">
+      <h2>Marża na brokera</h2>
+      <p class="sub">Ostatnie 30 dni, od najwyższej.</p>
+      <div class="chart" id="marginBars" style="min-height: 180px"></div>
+    </section>
+  </div>
+
+  <section id="team" style="display: grid; gap: 12px;">
+    <div class="tools">
+      <div>
+        <h2>Pracownicy</h2>
+        <p class="chips" id="headcount">—</p>
+      </div>
+      <select id="region" aria-label="Region"></select>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th><button type="button" class="sort" data-sort="name">Broker</button></th>
+            <th><button type="button" class="sort" data-sort="role">Rola</button></th>
+            <th><button type="button" class="sort" data-sort="region">Region</button></th>
+            <th><button type="button" class="sort" data-sort="status">Status</button></th>
+            <th class="num"><button type="button" class="sort" data-sort="tickets">Bilety</button></th>
+            <th class="num"><button type="button" class="sort" data-sort="revenue_pln">Przychód</button></th>
+            <th class="num" aria-sort="descending"><button type="button" class="sort" data-sort="margin_pln">Marża</button></th>
+            <th class="num"><button type="button" class="sort" data-sort="markup_pct">Narzut</button></th>
+            <th class="num"><button type="button" class="sort" data-sort="rating">Ocena klientów</button></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details class="notes">
+    <summary>Jak liczymy wskaźniki</summary>
+    <dl>
+      <dt>Przychód</dt><dd>Suma, którą klienci zapłacili za odsprzedane bilety.</dd>
+      <dt>Marża</dt><dd>Przychód minus koszt zakupu biletów od sprzedającego.</dd>
+      <dt>Narzut</dt><dd>Marża podzielona przez koszt zakupu, w procentach.</dd>
+      <dt>Ocena klientów</dt><dd>Średnia ocen transakcji w skali 1–5.</dd>
+      <dt>Dane</dt><dd>Wszystkie liczby i osoby na tej stronie są wygenerowane jako przykład i nie pochodzą z prawdziwej sprzedaży.</dd>
+    </dl>
+  </details>
+</main>
+
+<script id="data-daily" type="text/csv">
+date,tickets,revenue_pln,margin_pln
+2026-10-06,7,4326,1029
+2026-10-07,3,1781,407
+2026-10-08,4,2457,545
+2026-10-09,8,5124,1213
+2026-10-10,4,2468,555
+2026-10-11,4,2474,579
+2026-10-12,6,4003,791
+2026-10-13,2,1105,260
+2026-10-14,3,2003,445
+2026-10-15,6,3546,829
+2026-10-16,3,1906,352
+2026-10-17,5,3046,683
+2026-10-18,9,5398,1231
+2026-10-19,6,3854,863
+2026-10-20,4,2428,560
+2026-10-21,4,2619,696
+2026-10-22,5,2953,619
+2026-10-23,8,4600,1052
+2026-10-24,4,2658,638
+2026-10-25,7,3806,806
+2026-10-26,5,3232,813
+2026-10-27,4,2354,523
+2026-10-28,4,2601,586
+2026-10-29,3,1703,383
+2026-10-30,5,3096,733
+2026-10-31,4,2476,594
+2026-11-01,14,8019,1820
+2026-11-02,5,3167,724
+2026-11-03,1,629,155
+2026-11-04,4,2506,611
+2026-11-05,6,3508,869
+2026-11-06,9,5346,1350
+2026-11-07,6,3912,910
+2026-11-08,6,3413,769
+2026-11-09,2,1104,280
+2026-11-10,7,4527,1053
+2026-11-11,2,1153,248
+2026-11-12,3,1849,430
+2026-11-13,2,1126,208
+2026-11-14,3,1785,474
+2026-11-15,9,5373,1239
+2026-11-16,7,4622,1084
+2026-11-17,4,2575,571
+2026-11-18,5,3356,756
+2026-11-19,7,4514,963
+2026-11-20,11,7056,1685
+2026-11-21,14,8981,2059
+2026-11-22,4,2161,522
+2026-11-23,5,3347,782
+2026-11-24,7,4332,1047
+2026-11-25,5,2878,684
+2026-11-26,4,2208,518
+2026-11-27,3,1665,396
+2026-11-28,5,2966,688
+2026-11-29,2,1209,294
+2026-11-30,4,2398,575
+2026-12-01,6,3537,852
+2026-12-02,6,3699,910
+2026-12-03,3,1958,489
+2026-12-04,9,5239,1190
+</script>
+<script id="data-staff" type="text/csv">
+id,name,role,region,status,joined,tickets,revenue_pln,margin_pln,markup_pct,rating
+GT-01,Igor Dąbrowski,Lead,Warszawa,Aktywny,2022-11-07,43,27698,7230,35.3,4.7
+GT-02,Natalia Zając,Senior broker,Kraków,Aktywny,2023-06-01,36,23086,4544,24.5,4.95
+GT-03,Julia Kamińska,Broker,Wrocław,Aktywny,2024-02-19,28,13490,2720,25.3,4.74
+GT-04,Michał Lewandowski,Broker,Warszawa,Aktywny,2024-01-08,29,18259,4774,35.4,4.62
+GT-05,Bartek Nowicki,Broker,Gdańsk,Urlop,2024-04-02,18,11990,2843,31.1,4.72
+GT-06,Maja Pawłowska,Junior broker,Online,Szkolenie,2025-08-04,12,7278,1781,32.4,4.81
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+(() => {
+  const loc = d3.formatLocale({ decimal: ',', thousands: ' ', grouping: [3], currency: ['', ' zł'] });
+  const F = {
+    pln: loc.format('$,.0f'), int: loc.format(',.0f'), dec: loc.format('.2f'),
+    pct: (v) => loc.format('.1f')(v) + '%',
+    short: (v) => v >= 1e6 ? loc.format('.1f')(v / 1e6) + ' mln' : v >= 1e3 ? loc.format('.0f')(v / 1e3) + ' tys.' : loc.format('.0f')(v),
+    date: (s) => { const d = new Date(s + 'T00:00:00Z'); return d.getUTCDate() + ' ' + ['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru'][d.getUTCMonth()]; }
+  };
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  const daily = d3.csvParse(document.getElementById('data-daily').textContent.trim(), (d) => ({ date: d.date, tickets: +d.tickets, revenue: +d.revenue_pln, margin: +d.margin_pln }))
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  const staff = d3.csvParse(document.getElementById('data-staff').textContent.trim(), (r) => ({ ...r, tickets: +r.tickets, revenue_pln: +r.revenue_pln, margin_pln: +r.margin_pln, markup_pct: +r.markup_pct, rating: +r.rating }));
+  const state = { region: '', sort: { key: 'margin_pln', dir: -1 } };
+
+  // Podsumowanie
+  const cur = daily.slice(-30), prev = daily.slice(-60, -30);
+  const sum = (a, k) => d3.sum(a, (r) => r[k]);
+  const chg = (a, b) => (b ? (a / b - 1) * 100 : null);
+  const markup = (a) => { const m = sum(a, 'margin'), r = sum(a, 'revenue'); return (m / (r - m)) * 100; };
+  const T = {};
+  for (const k of ['revenue', 'margin', 'tickets']) { T[k] = sum(cur, k); T[k + '_chg'] = chg(T[k], sum(prev, k)); }
+  T.markup = markup(cur); T.markup_chg = markup(cur) - markup(prev);
+  const set = (id, txt) => { document.getElementById(id).textContent = txt; };
+  const delta = (id, v, unit) => {
+    const el = document.getElementById(id);
+    el.textContent = (v > 0 ? '+' : v < 0 ? '−' : '') + loc.format('.1f')(Math.abs(v)) + unit;
+    el.className = v >= 0 ? 'up' : 'down';
+  };
+  set('k-revenue', F.pln(T.revenue)); set('k-margin', F.pln(T.margin)); set('k-tickets', F.int(T.tickets)); set('k-markup', F.pct(T.markup));
+  delta('d-revenue', T.revenue_chg, '%'); delta('d-margin', T.margin_chg, '%'); delta('d-tickets', T.tickets_chg, '%'); delta('d-markup', T.markup_chg, ' pp');
+  set('l-tickets', F.int(T.tickets)); set('l-margin', F.pln(T.margin));
+  set('l-leader', staff.slice().sort((a, b) => b.margin_pln - a.margin_pln)[0].name);
+
+  // Zespół wg statusu
+  const hc = document.getElementById('headcount');
+  hc.replaceChildren();
+  const labels = { Aktywny: 'aktywnych', Urlop: 'na urlopie', Szkolenie: 'na szkoleniu' };
+  const mk = (n, txt) => { const s = document.createElement('span'); const b = document.createElement('b'); b.textContent = n; s.append(b, txt); return s; };
+  hc.append(mk(staff.length, ' osób w zespole'));
+  for (const st of ['Aktywny', 'Urlop', 'Szkolenie']) { const n = staff.filter((s) => s.status === st).length; if (n) { const s = mk(n, ' ' + labels[st]); s.prepend('· '); hc.append(s); } }
+
+  // Filtr regionu
+  const sel = document.getElementById('region');
+  const regions = Array.from(new Set(staff.map((r) => r.region))).sort((a, b) => a.localeCompare(b, 'pl'));
+  sel.replaceChildren(new Option('Wszystkie regiony', ''), ...regions.map((r) => new Option(r, r)));
+  sel.addEventListener('change', () => { state.region = sel.value; drawBars(); drawRows(); });
+  const filtered = () => staff.filter((r) => !state.region || r.region === state.region);
+
+  // Tabela
+  const pill = { Aktywny: 'pill-ok', Urlop: 'pill-warn', Szkolenie: 'pill-info' };
+  function drawRows() {
+    const tb = document.getElementById('rows');
+    tb.replaceChildren();
+    const rows = filtered();
+    const { key, dir } = state.sort;
+    rows.sort((a, b) => (typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]), 'pl')) * dir);
+    for (const r of rows) {
+      const tr = tb.insertRow();
+      const name = tr.insertCell(); name.append(r.name);
+      const id = document.createElement('span'); id.className = 'id'; id.textContent = r.id; name.append(id);
+      tr.insertCell().textContent = r.role;
+      tr.insertCell().textContent = r.region;
+      const p = document.createElement('span'); p.className = 'pill ' + (pill[r.status] || 'pill-info'); p.textContent = r.status; tr.insertCell().append(p);
+      for (const [v, f] of [[r.tickets, F.int], [r.revenue_pln, F.pln], [r.margin_pln, F.pln], [r.markup_pct, F.pct], [r.rating, F.dec]]) { const td = tr.insertCell(); td.className = 'num'; td.textContent = f(v); }
+    }
+    if (!rows.length) { const td = tb.insertRow().insertCell(); td.colSpan = 9; td.textContent = 'Brak pracowników w tym regionie.'; }
+  }
+  document.querySelectorAll('.sort').forEach((btn) => btn.addEventListener('click', () => {
+    const key = btn.dataset.sort;
+    state.sort = { key, dir: state.sort.key === key ? -state.sort.dir : (['name', 'role', 'region', 'status'].includes(key) ? 1 : -1) };
+    document.querySelectorAll('th').forEach((th) => th.removeAttribute('aria-sort'));
+    btn.closest('th').setAttribute('aria-sort', state.sort.dir === 1 ? 'ascending' : 'descending');
+    drawRows();
+  }));
+
+  // Ranking marży
+  function drawBars() {
+    const el = document.getElementById('marginBars');
+    el.replaceChildren();
+    const rows = filtered().sort((a, b) => b.margin_pln - a.margin_pln);
+    const W = Math.max(260, el.clientWidth), rowH = 30, H = Math.max(rowH, rows.length * rowH) + 8;
+    const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H)
+      .attr('role', 'img').attr('aria-label', 'Marża każdego brokera w ostatnich 30 dniach, posortowana malejąco');
+    if (!rows.length) { svg.append('text').attr('y', 18).attr('font-size', 12).style('fill', css('--muted')).text('Brak pracowników w tym regionie.'); return; }
+    const probe = svg.append('g').selectAll('text').data(rows).join('text').attr('font-size', 12).text((d) => d.name);
+    const ml = d3.max(probe.nodes(), (n) => n.getComputedTextLength()) + 12;
+    const vp = svg.append('text').attr('font-size', 12).text(F.pln(rows[0].margin_pln));
+    const mr = vp.node().getComputedTextLength() + 10;
+    svg.selectAll('*').remove();
+    const x = d3.scaleLinear().domain([0, rows[0].margin_pln]).range([ml, W - mr]);
+    const g = svg.selectAll('g').data(rows).join('g').attr('transform', (d, i) => `translate(0,${i * rowH + 4})`);
+    g.append('text').attr('x', ml - 10).attr('y', rowH / 2 - 2).attr('dy', '0.32em').attr('text-anchor', 'end').attr('font-size', 12).style('fill', css('--fg')).text((d) => d.name);
+    g.append('rect').attr('x', ml).attr('y', 5).attr('height', rowH - 14).attr('rx', 3).attr('width', (d) => Math.max(1, x(d.margin_pln) - ml))
+      .style('fill', (d, i) => (i === 0 ? css('--c-margin') : css('--c-cost')));
+    g.append('text').attr('x', (d) => x(d.margin_pln) + 6).attr('y', rowH / 2 - 2).attr('dy', '0.32em').attr('font-size', 12).style('fill', css('--muted')).text((d) => F.pln(d.margin_pln));
+  }
+
+  // Wykres dzienny
+  function drawDaily() {
+    const el = document.getElementById('dailyChart');
+    el.replaceChildren();
+    const rows = daily.slice(-60).map((r, i, a) => ({ ...r, cost: r.revenue - r.margin, old: i < a.length - 30 }));
+    const W = Math.max(260, el.clientWidth), H = 260, mt = 22, mb = 26;
+    const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H)
+      .attr('role', 'img').attr('aria-label', 'Dzienny przychód z podziałem na koszt zakupu biletów i marżę, ostatnie 60 dni');
+    const tip = d3.select(el).append('div').attr('class', 'tip').attr('hidden', '');
+    const y = d3.scaleLinear().domain([0, d3.max(rows, (d) => d.revenue) * 1.05]).nice().range([H - mb, mt]);
+    const yAxis = d3.axisLeft(y).ticks(5).tickFormat(F.short);
+    const probe = svg.append('g').call(yAxis);
+    const ml = d3.max(probe.selectAll('text').nodes(), (n) => n.getComputedTextLength()) + 14;
+    probe.remove();
+    const x = d3.scaleBand().domain(rows.map((d) => d.date)).range([ml, W - 8]).paddingInner(0.25);
+    svg.append('g').attr('transform', `translate(${ml},0)`).call(yAxis.tickSize(-(W - 8 - ml)))
+      .call((g) => g.select('.domain').remove()).call((g) => g.selectAll('.tick text').attr('x', -8));
+    const step = W < 520 ? 15 : 7;
+    svg.append('g').attr('transform', `translate(0,${H - mb})`)
+      .call(d3.axisBottom(x).tickValues(rows.filter((d, i) => (rows.length - 1 - i) % step === 0).map((d) => d.date)).tickFormat(F.date).tickSizeOuter(0));
+    const cut = rows.find((d) => !d.old);
+    const cx = x(cut.date) - (x.step() * x.paddingInner()) / 2;
+    svg.append('line').attr('x1', cx).attr('x2', cx).attr('y1', mt - 14).attr('y2', H - mb).style('stroke', css('--muted')).attr('stroke-dasharray', '3 3');
+    svg.append('text').attr('x', cx + 6).attr('y', mt - 6).attr('font-size', 11).style('fill', css('--muted')).text('ostatnie 30 dni');
+    svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (d) => x(d.date)).attr('width', x.bandwidth())
+      .attr('y', (d) => y(d.cost)).attr('height', (d) => y(0) - y(d.cost)).style('fill', (d) => css(d.old ? '--c-old' : '--c-cost'));
+    svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (d) => x(d.date)).attr('width', x.bandwidth())
+      .attr('y', (d) => y(d.revenue)).attr('height', (d) => y(d.cost) - y(d.revenue)).style('fill', css('--c-margin')).style('opacity', (d) => (d.old ? 0.45 : 1));
+    const hl = svg.append('rect').attr('y', mt).attr('height', H - mb - mt).attr('width', x.step()).style('fill', css('--grid')).style('opacity', 0).style('pointer-events', 'none');
+    const show = (event, d) => {
+      const bx = x(d.date) + x.bandwidth() / 2;
+      hl.attr('x', bx - x.step() / 2).style('opacity', 0.6).lower();
+      tip.attr('hidden', null).html('');
+      tip.append('strong').text(F.date(d.date) + ' 2026');
+      tip.append('div').text('Przychód: ' + F.pln(d.revenue));
+      tip.append('div').text('Marża: ' + F.pln(d.margin));
+      tip.append('span').text('Bilety: ' + F.int(d.tickets));
+      const tw = tip.node().offsetWidth;
+      tip.style('left', Math.min(Math.max(0, bx - tw / 2), el.clientWidth - tw) + 'px');
+    };
+    svg.append('g').selectAll('rect').data(rows).join('rect')
+      .attr('x', (d) => x(d.date) - (x.step() * x.paddingInner()) / 2).attr('width', x.step()).attr('y', mt).attr('height', H - mb - mt)
+      .style('fill', 'transparent').on('pointerenter', show).on('pointerdown', show)
+      .on('pointerleave', () => { tip.attr('hidden', ''); hl.style('opacity', 0); });
+  }
+
+  const drawAll = () => { drawDaily(); drawBars(); };
+  drawAll(); drawRows();
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(drawAll, 120); });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawAll);
+})();
+</script>
+</body>
+</html>
